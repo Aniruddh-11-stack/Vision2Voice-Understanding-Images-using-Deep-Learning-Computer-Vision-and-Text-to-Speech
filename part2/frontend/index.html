@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b0d14" />
+<title>Vision2Voice Live</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%237c6cff'/%3E%3Cpath d='M5 16c3-5 7-7.5 11-7.5S24 11 27 16c-3 5-7 7.5-11 7.5S8 21 5 16z' fill='none' stroke='white' stroke-width='2.2'/%3E%3Ccircle cx='16' cy='16' r='3.4' fill='white'/%3E%3C/svg%3E" />
+<link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+<div class="glow" aria-hidden="true"></div>
+
+<header class="bar">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+      <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8f7dff"/><stop offset="1" stop-color="#3fd6e6"/></linearGradient></defs>
+      <rect width="32" height="32" rx="9" fill="url(#g)"/>
+      <path d="M5 16c3-5 7-7.5 11-7.5S24 11 27 16c-3 5-7 7.5-11 7.5S8 21 5 16z" fill="none" stroke="#fff" stroke-width="2.2"/>
+      <circle cx="16" cy="16" r="3.4" fill="#fff"/>
+    </svg>
+    <div>
+      <div class="title">Vision2Voice <span>Live</span></div>
+      <div class="subtitle">Part 2 · talk to what your camera sees</div>
+    </div>
+  </div>
+
+  <div class="seg" role="tablist" aria-label="Agent mode">
+    <button role="tab" aria-selected="true" data-mode="live">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Live <small>Gemini</small>
+    </button>
+    <button role="tab" aria-selected="false" data-mode="offline">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4"/></svg>Offline <small>this GPU</small>
+    </button>
+  </div>
+
+  <div class="pills" aria-live="polite">
+    <span class="pill" id="pillLive"><i></i><span>Live</span></span>
+    <span class="pill" id="pillOffline"><i></i><span>Offline</span></span>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- Camera / image -->
+  <section class="viewer card" aria-label="Camera or image">
+    <div class="stage" id="stage">
+      <video id="video" playsinline muted hidden></video>
+      <img id="still" alt="Selected image" hidden />
+      <div class="corners" aria-hidden="true"><b></b><b></b><b></b><b></b></div>
+
+      <div class="empty" id="placeholder">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg>
+        <h2>Show me something</h2>
+        <p>Turn on the camera, or drop an image here.</p>
+        <div class="empty-actions">
+          <button class="btn primary sm" id="camBtnEmpty">Turn on camera</button>
+          <label class="btn ghost sm">Choose image<input id="fileEmpty" type="file" accept="image/*" hidden /></label>
+        </div>
+      </div>
+
+      <div class="tag live" id="liveBadge" hidden><i></i>LIVE</div>
+      <div class="tag frame" id="frameTag" hidden>frame sent</div>
+
+      <div class="toolbar" role="toolbar" aria-label="Camera controls">
+        <button class="tool" id="camBtn" title="Camera on/off" aria-label="Turn on camera">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 10l5-3v10l-5-3z"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg>
+        </button>
+        <button class="tool" id="flipBtn" title="Switch camera" aria-label="Switch camera" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9a8 8 0 0 1 14-3l2 2M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M20 4v4h-4M4 20v-4h4"/></svg>
+        </button>
+        <label class="tool" title="Choose image" aria-label="Choose image">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>
+          <input id="file" type="file" accept="image/*" hidden />
+        </label>
+        <span class="sep"></span>
+        <label class="langsel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+          <select id="lang" aria-label="Language"></select>
+        </label>
+      </div>
+    </div>
+    <p class="caption" id="modeNote"></p>
+  </section>
+
+  <!-- Conversation -->
+  <section class="talk card" aria-label="Conversation">
+    <div class="talk-head">
+      <h2>Conversation</h2>
+      <button class="btn ghost xs" id="newChat" title="Start a new conversation">New chat</button>
+    </div>
+
+    <div class="log" id="log" aria-live="polite">
+      <div class="welcome" id="welcome">
+        <p class="hello">Hi! I can describe scenes, read text and answer questions about what I see.</p>
+        <p class="try">Try asking</p>
+        <div class="chips" id="chips">
+          <button class="chip">What's in front of me?</button>
+          <button class="chip">Read any text you can see</button>
+          <button class="chip">Is the path clear?</button>
+          <button class="chip">Describe the people</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="dock">
+      <div class="orb-wrap">
+        <button class="orb" id="mainBtn" aria-describedby="orbLabel">
+          <span class="ring r1"></span><span class="ring r2"></span>
+          <svg class="ico mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          <svg class="ico stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        </button>
+        <div class="orb-text">
+          <div class="orb-label" id="orbLabel">Start conversation</div>
+          <div class="orb-hint" id="hint"></div>
+        </div>
+      </div>
+      <form id="textForm" class="compose">
+        <input id="textIn" type="text" placeholder="Type a question…" autocomplete="off" aria-label="Type a question" />
+        <button type="submit" class="send" aria-label="Send">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-6 16-2.5-6.5z"/></svg>
+        </button>
+      </form>
+    </div>
+  </section>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

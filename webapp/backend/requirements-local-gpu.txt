@@ -1,0 +1,21 @@
+# Local GPU setup (Windows/Linux + NVIDIA). Everything runs on PyTorch, nothing calls a cloud API.
+# 1) PyTorch with CUDA first:
+#      pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+# 2) Then:  pip install -r requirements-local-gpu.txt
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+numpy>=1.24
+pillow>=10.0
+h5py>=3.9
+keras>=3.3                # runs the VGG16 + LSTM model on the PyTorch backend (KERAS_BACKEND=torch)
+ultralytics>=8.2          # YOLOv8
+transformers>=4.40        # T5 grammar fix, NLLB translation, MMS-TTS voices
+sentencepiece>=0.1.99
+accelerate>=0.30
+uroman>=1.3               # romanises text for the MMS voices that need it
+pyttsx3>=2.90             # last-resort offline Windows voice
+gTTS>=2.5                 # only used with SPEECH_BACKEND=cloud
+deep-translator>=1.11     # only used with SPEECH_BACKEND=cloud
+pytest>=8.0
+httpx>=0.27

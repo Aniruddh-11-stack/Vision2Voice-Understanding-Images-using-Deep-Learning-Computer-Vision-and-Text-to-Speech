@@ -1,0 +1,26 @@
+{
+  "n_images": 200,
+  "prompt": "Write one short caption for this photo in the style of a plain photo caption: a single sentence of about 8 to 14 words describing the main subject and action. No preamble, no quotes.",
+  "results": {
+    "lstm": {
+      "BLEU-1": 0.4040084388183523,
+      "BLEU-2": 0.22630884300205412,
+      "BLEU-3": 0.131221539980182,
+      "BLEU-4": 0.0758649188333096,
+      "CIDEr": 0.2563132783260008,
+      "words": 9.48,
+      "median_s": 0.144,
+      "n": 200
+    },
+    "qwen": {
+      "BLEU-1": 0.6341183228026226,
+      "BLEU-2": 0.4147362272304749,
+      "BLEU-3": 0.2624239777078118,
+      "BLEU-4": 0.16597832873411758,
+      "CIDEr": 0.6395024883061354,
+      "words": 8.705,
+      "median_s": 1.906,
+      "n": 200
+    }
+  }
+}

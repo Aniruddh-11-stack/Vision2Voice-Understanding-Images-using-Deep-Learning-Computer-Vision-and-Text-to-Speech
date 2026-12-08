@@ -180,6 +180,13 @@ def clean_caption(raw: str) -> str:
     return fix_articles(t)
 
 
+def _decap(t: str) -> str:
+    """'A man ...' -> 'a man ...' mid-sentence (the T5 grammar model capitalises its output)."""
+    if len(t) > 1 and t[0].isupper() and (t[1].islower() or t[1] == " ") and not t.startswith("I "):
+        return t[0].lower() + t[1:]
+    return t
+
+
 def sentence(text: str) -> str:
     t = re.sub(r"\s{2,}", " ", text.strip())
     if not t:
@@ -235,16 +242,29 @@ _neural = {"enabled": os.getenv("ENABLE_GRAMMAR_MODEL", "1") == "1"}
 
 
 @lru_cache(maxsize=1)
-def _grammar_pipe():
-    from transformers import pipeline
-    return pipeline("text2text-generation", model=GRAMMAR_MODEL)
+def _grammar_model():
+    # Loaded directly: Transformers 5 removed the "text2text-generation" pipeline.
+    from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
+
+    from local_speech import device
+    tok = AutoTokenizer.from_pretrained(GRAMMAR_MODEL)
+    return tok, AutoModelForSeq2SeqLM.from_pretrained(GRAMMAR_MODEL).to(device()).eval()
+
+
+def _grammar_generate(prompt: str) -> str:
+    import torch
+    tok, model = _grammar_model()
+    inputs = tok(prompt, return_tensors="pt").to(model.device)
+    with torch.no_grad():
+        out = model.generate(**inputs, max_new_tokens=64, num_beams=4)
+    return tok.decode(out[0], skip_special_tokens=True)
 
 
 def neural_fix(text: str) -> str:
     if not _neural["enabled"] or not text:
         return text
     try:
-        out = _grammar_pipe()(f"grammar: {text}", max_new_tokens=64, num_beams=4)[0]["generated_text"].strip()
+        out = _grammar_generate(f"grammar: {text}").strip()
     except Exception as e:  # model unavailable: switch off for this process instead of retrying every call
         print(f"[info] grammar model disabled: {e}")
         _neural["enabled"] = False
@@ -296,7 +316,7 @@ def compose(caption_raw: str, labels: list[str], crop_captions: list | None = No
     if extras:
         parts.append(sentence(f"I can also see {join_list(extras)}"))
     if mode != "live":
-        parts += [sentence(f"Up close, {c}") for c in closeups[:max_closeups]]
+        parts += [sentence(f"Up close, {_decap(c)}") for c in closeups[:max_closeups]]
 
     return {
         "caption": sentence(caption),

@@ -17,14 +17,19 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+os.environ.setdefault("KERAS_BACKEND", "torch")  # must be set before Keras is first imported
+
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from PIL import Image
 
+import local_speech
 from text_polish import compose
 
+# local: NLLB translation + MMS-TTS on this machine (default). cloud: Google Translate + gTTS.
+SPEECH_BACKEND = os.getenv("SPEECH_BACKEND", "local")
 MAX_IMAGE_MB = 10
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 ACCENTS = {"in": "co.in", "us": "com", "uk": "co.uk", "au": "com.au"}
@@ -42,7 +47,7 @@ def get_captioner():
                 # can crash with "LLVM ERROR: inconsistency in registered CommandLine options".
                 from ultralytics import YOLO
                 yolo = YOLO(os.getenv("YOLO_MODEL", "yolov8n.pt"))
-                yolo.predict(Image.new("RGB", (64, 64)), verbose=False)
+                yolo.predict(Image.new("RGB", (64, 64)), verbose=False, device=local_speech.device())
                 from captioner import Captioner
                 c = Captioner()
                 c._yolo = yolo
@@ -58,6 +63,12 @@ async def lifespan(_app):
         except Exception as e:  # keep the server up so /api/health can explain the problem
             _state["error"] = str(e)
             print(f"[error] model load failed: {e}")
+        try:  # warm up so the first request isn't slowed by model loading
+            compose("man riding bike", [], [], "describe")
+            if SPEECH_BACKEND == "local":
+                local_speech.synthesize("Ready.", "en")
+        except Exception as e:
+            print(f"[warn] warm-up skipped: {e}")
     yield
 
 
@@ -80,19 +91,25 @@ def translate(text: str, lang: str) -> str:
     if lang == "en":
         return text
     try:
+        if SPEECH_BACKEND == "local":
+            return local_speech.translate(text, lang)
         from deep_translator import GoogleTranslator
         return GoogleTranslator(source="en", target=lang).translate(text)
-    except Exception:
+    except Exception as e:
+        print(f"[warn] translation failed: {e}")
         return text
 
 
 def synthesize(text: str, lang: str = "en", accent: str = "in", slow: bool = False) -> tuple[bytes, str]:
     try:
+        if SPEECH_BACKEND == "local":
+            return local_speech.synthesize(text, lang, slow)
         from gtts import gTTS
         buf = io.BytesIO()
         gTTS(text=text, lang=lang, tld=ACCENTS.get(accent, "com"), slow=slow).write_to_fp(buf)
         return buf.getvalue(), "audio/mpeg"
-    except Exception:
+    except Exception as e:
+        print(f"[warn] {SPEECH_BACKEND} speech failed, using the Windows voice: {e}")
         import pyttsx3
         engine = pyttsx3.init()
         engine.setProperty("rate", 130 if slow else 170)
@@ -117,8 +134,12 @@ def audio_payload(text: str, lang: str, accent: str, slow: bool) -> dict:
 def health():
     ok = _state["captioner"] is not None
     return {"status": "ok" if ok else ("error" if _state["error"] else "loading"), "error": _state["error"],
-            "device": "CPU", "models": {"encoder": "VGG16 (ImageNet, fc2)", "decoder": "LSTM (Flickr8k)",
-                                       "detector": os.getenv("YOLO_MODEL", "yolov8n.pt"), "tts": "gTTS"}}
+            "device": local_speech.device_name(),
+            "models": {"encoder": "VGG16 (ImageNet, fc2)", "decoder": "LSTM (Flickr8k)",
+                       "detector": os.getenv("YOLO_MODEL", "yolov8n.pt"),
+                       "tts": "MMS-TTS (local)" if SPEECH_BACKEND == "local" else "gTTS",
+                       "translation": local_speech.TRANSLATION_MODEL if SPEECH_BACKEND == "local"
+                       else "Google Translate"}}
 
 
 @app.post("/api/analyze")

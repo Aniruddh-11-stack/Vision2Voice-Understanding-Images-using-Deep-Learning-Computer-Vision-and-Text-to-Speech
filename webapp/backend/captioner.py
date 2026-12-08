@@ -17,6 +17,9 @@ import numpy as np
 from PIL import Image
 
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+# Keras 3 on PyTorch runs on the GPU on native Windows (TensorFlow has no Windows GPU build after 2.10).
+# Set KERAS_BACKEND=tensorflow to use TensorFlow instead.
+os.environ.setdefault("KERAS_BACKEND", "torch")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 WEIGHTS_DIR = Path(os.getenv("V2V_WEIGHTS_DIR", REPO_ROOT / "capstone_data_2"))
@@ -135,7 +138,8 @@ class Captioner:
         return self._yolo
 
     def detect(self, img: Image.Image, conf: float = 0.35, max_objects: int = 20) -> list[dict]:
-        res = self.yolo.predict(img, conf=conf, verbose=False, max_det=max_objects)[0]
+        from local_speech import device
+        res = self.yolo.predict(img, conf=conf, verbose=False, max_det=max_objects, device=device())[0]
         return [{"label": res.names[int(c)], "conf": round(float(p), 3), "box": [round(float(v), 4) for v in b]}
                 for b, c, p in zip(res.boxes.xyxyn.tolist(), res.boxes.cls.tolist(), res.boxes.conf.tolist())]
 

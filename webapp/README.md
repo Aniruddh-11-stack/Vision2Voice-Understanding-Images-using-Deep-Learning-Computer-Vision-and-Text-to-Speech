@@ -66,6 +66,20 @@ uvicorn app:app --host 0.0.0.0 --port 8000
 
 Open http://localhost:8000. The first start downloads the VGG16 ImageNet weights (about 530 MB) and `yolov8n.pt` (6 MB). The camera needs `localhost` or HTTPS.
 
+### Local GPU (Windows + NVIDIA), fully offline
+
+Everything runs on PyTorch/CUDA on your machine: Keras 3 runs VGG16 + the LSTM on the `torch` backend (TensorFlow has no GPU build for native Windows), and translation (NLLB-200 600M) and speech (Meta MMS-TTS) run locally instead of Google Translate and gTTS.
+
+```powershell
+# from the repository root, Python 3.11
+py -3.11 -m venv .venv
+.\.venv\Scripts\python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+.\.venv\Scripts\python -m pip install -r webapp\backend\requirements-local-gpu.txt
+.\webapp\run_local_gpu.ps1          # http://127.0.0.1:8000
+```
+
+The first run downloads the models once (about 4 GB in the Hugging Face cache); after that it works without a network (`$env:HF_HUB_OFFLINE="1"`). Peak GPU memory is about 3.1 GB, so it fits a 4 GB card. `SPEECH_BACKEND=cloud` switches back to Google Translate + gTTS. MMS-TTS voices are licensed CC-BY-NC 4.0 (non-commercial).
+
 **Docker** (from the repository root): `docker build -f webapp/Dockerfile -t vision2voice-web . && docker run -p 8000:8000 vision2voice-web`
 
 ### Notes

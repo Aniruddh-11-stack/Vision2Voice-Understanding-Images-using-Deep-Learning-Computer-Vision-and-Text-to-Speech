@@ -1,0 +1,19 @@
+# Vision2Voice Part 2: hybrid voice agent (Gemini Live + local GPU)
+# 1) PyTorch with CUDA first:
+#      pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+# 2) pip install -r part2/requirements.txt
+# 3) python -m spacy download en_core_web_sm      (used by the Kokoro voice)
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+websockets>=12
+numpy>=1.24
+pillow>=10.0
+google-genai>=1.50        # Gemini Live API + benchmark
+transformers>=4.57        # Qwen3-VL, Whisper
+accelerate>=0.30
+bitsandbytes>=0.45        # 4-bit Qwen3-VL so it fits a 4 GB GPU
+kokoro>=0.9.4             # Kokoro-82M text-to-speech
+soundfile>=0.12
+pycocoevalcap>=1.2        # BLEU / CIDEr for the benchmark
+# The benchmark's LSTM baseline also needs Part 1's packages: keras>=3.3, h5py (see webapp/backend/requirements-local-gpu.txt)
