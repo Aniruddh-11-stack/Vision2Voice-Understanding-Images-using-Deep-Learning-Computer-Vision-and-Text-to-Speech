@@ -38,9 +38,9 @@ On 200 Flickr8k **test** images, the offline vision-language model, with no trai
 
 See [part2/README.md](part2/README.md) for the architecture, setup, the benchmark and configuration.
 
-![Vision2Voice Live mode on Azure OpenAI Realtime](part2/docs/part2_live.png)
+[![Vision2Voice Live mode on Azure OpenAI Realtime. Click for the demo video with sound](part2/docs/part2_live.png)](part2/docs/part2_live_demo.mp4)
 
-*Live mode on Azure OpenAI Realtime, answering two spoken-style questions about a Flickr8k photo.*
+*Live mode on Azure OpenAI Realtime, answering two spoken questions about a Flickr8k photo by voice. **▶ [Watch the demo with sound](part2/docs/part2_live_demo.mp4)**.*
 
 <p align="center"><img src="part2/docs/part2_phone.png" alt="Vision2Voice Live on a phone" width="260" /></p>
 

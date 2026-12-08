@@ -15,9 +15,9 @@ It is a **hybrid**:
 | **Live** (Azure OpenAI) | Mic audio streams to the **Azure OpenAI Realtime API** (`gpt-realtime-2.1-mini`) over a WebSocket; each time you start speaking, the latest camera frame is added as an image. The model answers with its own voice in real time, and you can talk over it. Also works with OpenAI directly, or Gemini Live as a fallback. | Internet + an Azure OpenAI realtime deployment |
 | **Offline** (this GPU) | **Whisper small** (speech to text) → **Qwen3-VL-2B-Instruct**, 4-bit (sees the image, keeps the conversation) → **Kokoro-82M** (voice). Everything stays on the machine. | NVIDIA GPU with 4 GB+ |
 
-![Vision2Voice Live, Azure OpenAI Realtime](docs/part2_live.png)
+[![Vision2Voice Live, Azure OpenAI Realtime. Click for the demo video with sound](docs/part2_live.png)](docs/part2_live_demo.mp4)
 
-*Live mode with Azure OpenAI Realtime (`gpt-realtime-2.1-mini`) on a Flickr8k photo. The first spoken audio arrives about 2 seconds after the question.*
+*Live mode with Azure OpenAI Realtime (`gpt-realtime-2.1-mini`) on a Flickr8k photo. The questions are spoken, not typed, and the answers come back as speech. **▶ [Watch the 47-second demo with sound](docs/part2_live_demo.mp4)**.*
 
 ```
  Browser (camera + mic)                         part2/backend (FastAPI, port 8010)
