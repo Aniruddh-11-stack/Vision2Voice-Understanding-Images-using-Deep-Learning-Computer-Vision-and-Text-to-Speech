@@ -21,7 +21,7 @@
 
 | Mode | Pipeline | Runs on |
 |---|---|---|
-| **Live** | Mic audio + one camera frame per second stream to the **Gemini Live API** (`gemini-4-live`); Gemini answers by voice in real time and can be interrupted | Google (needs `GEMINI_API_KEY`) |
+| **Live** | Mic audio streams to **Azure OpenAI Realtime** (`gpt-realtime-2.1-mini`), with a camera snapshot each time you speak. It answers by voice in real time (first audio in about 2 s) and can be interrupted. OpenAI direct or Gemini Live also work. | Azure OpenAI (keys in git-ignored `part2\.env`) |
 | **Offline** | **Whisper small** (speech → text) → **Qwen3-VL-2B-Instruct**, 4-bit (vision-language reasoning with conversation memory) → **Kokoro-82M** (text → speech); NLLB-200 for Hindi, Spanish and French | Your GPU only, nothing leaves the machine |
 
 On 200 Flickr8k **test** images, the offline vision-language model, with no training on Flickr8k, beats Part 1's model that was trained on it:
@@ -37,6 +37,10 @@ On 200 Flickr8k **test** images, the offline vision-language model, with no trai
 ```
 
 See [part2/README.md](part2/README.md) for the architecture, setup, the benchmark and configuration.
+
+![Vision2Voice Live mode on Azure OpenAI Realtime](part2/docs/part2_live.png)
+
+*Live mode on Azure OpenAI Realtime, answering two spoken-style questions about a Flickr8k photo.*
 
 <p align="center"><img src="part2/docs/part2_phone.png" alt="Vision2Voice Live on a phone" width="260" /></p>
 
@@ -150,7 +154,7 @@ Vision2Voice/
 |   |       +-- image_utils.py  # Preprocessing helpers
 |   +-- app.py                  # Streamlit entry point
 |
-+-- part2/                      # Part 2: hybrid voice agent (Gemini Live + local VLM)
++-- part2/                      # Part 2: hybrid voice agent (Azure OpenAI Realtime + local VLM)
 |   +-- backend/                # server.py, gemini_live.py, offline_agent.py
 |   +-- frontend/               # voice-first web UI
 |   +-- benchmark/              # Part 1 vs Part 2 captioning benchmark + results

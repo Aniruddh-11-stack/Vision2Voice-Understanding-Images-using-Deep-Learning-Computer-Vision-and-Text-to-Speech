@@ -154,7 +154,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 
 /* ---------- dock: orb + compose ---------- */
 .dock { border-top: 1px solid var(--line); padding: 16px 18px 18px; display: grid; gap: 14px; }
-.orb-wrap { display: flex; align-items: center; gap: 18px; }
+.orb-wrap { display: flex; align-items: center; gap: 30px; padding-left: 8px; }
 .orb { position: relative; flex: none; width: 76px; height: 76px; border-radius: 50%; border: 0; background: var(--grad); color: #0b0d14;
   display: grid; place-items: center; box-shadow: 0 10px 30px rgba(143,125,255,.45); transition: transform .15s, filter .2s; touch-action: none; }
 .orb:hover { transform: scale(1.04); }

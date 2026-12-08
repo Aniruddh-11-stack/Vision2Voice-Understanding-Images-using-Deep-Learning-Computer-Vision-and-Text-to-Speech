@@ -12,21 +12,27 @@ It is a **hybrid**:
 
 | Mode | How it works | Needs |
 |---|---|---|
-| **Live** (Gemini) | Mic audio and one camera frame per second stream to the **Gemini Live API** (`gemini-4-live`) over a WebSocket; Gemini answers with its own voice in real time. You can talk over it. | Internet + `GEMINI_API_KEY` |
+| **Live** (Azure OpenAI) | Mic audio streams to the **Azure OpenAI Realtime API** (`gpt-realtime-2.1-mini`) over a WebSocket; each time you start speaking, the latest camera frame is added as an image. The model answers with its own voice in real time, and you can talk over it. Also works with OpenAI directly, or Gemini Live as a fallback. | Internet + an Azure OpenAI realtime deployment |
 | **Offline** (this GPU) | **Whisper small** (speech to text) → **Qwen3-VL-2B-Instruct**, 4-bit (sees the image, keeps the conversation) → **Kokoro-82M** (voice). Everything stays on the machine. | NVIDIA GPU with 4 GB+ |
+
+![Vision2Voice Live, Azure OpenAI Realtime](docs/part2_live.png)
+
+*Live mode with Azure OpenAI Realtime (`gpt-realtime-2.1-mini`) on a Flickr8k photo. The first spoken audio arrives about 2 seconds after the question.*
 
 ```
  Browser (camera + mic)                         part2/backend (FastAPI, port 8010)
- ───────────────────────                        ─────────────────────────────────────────────
- Live:    PCM16 16 kHz + JPEG 1 fps  ──ws──►   gemini_live.py  ──google-genai──►  Gemini Live API
-          PCM16 24 kHz + transcripts ◄─ws───                   ◄────────────────  (voice + text)
+ ───────────────────────                        ──────────────────────────────────────────────────
+ Live:    PCM16 24 kHz + JPEG frames ──ws──►   openai_realtime.py ──wss──►  Azure OpenAI Realtime
+          PCM16 24 kHz + transcripts ◄─ws───   (gemini_live.py)  ◄──────   (voice + transcripts)
 
  Offline: WAV question + frame  ──POST──►       offline_agent.py
           WAV answer + text     ◄───────          Whisper ─► Qwen3-VL (4-bit) ─► Kokoro   [local GPU]
 ```
 
-The browser never sees the API key: it talks only to the local server, which holds the key and
-opens the Gemini session.
+The browser never sees the endpoint or the API key. It talks only to the local server, which reads
+them from `part2\.env` and opens the realtime session. Realtime has no continuous video input, so
+the server keeps the newest camera frame and sends it as an `input_image` only when you start
+speaking or type, and only if the picture changed. This keeps cost and context small.
 
 <p align="center"><img src="docs/part2_phone.png" alt="Vision2Voice Live on a phone" width="260" /></p>
 
@@ -39,17 +45,29 @@ py -3.11 -m venv .venv
 .\.venv\Scripts\python -m pip install -r part2\requirements.txt
 .\.venv\Scripts\python -m spacy download en_core_web_sm
 
-# optional, for Live mode: create part2\.env containing  GEMINI_API_KEY=your-key   (git-ignored)
 .\part2\run_part2.ps1        # open http://127.0.0.1:8010
 ```
+
+**Live mode setup.** In Microsoft Foundry, deploy a realtime model such as `gpt-realtime-2.1-mini`.
+Then create `part2\.env` (git-ignored, never commit it):
+
+```ini
+AZURE_OPENAI_ENDPOINT=https://<your-resource>.openai.azure.com
+AZURE_OPENAI_API_KEY=<key from Keys and Endpoint>
+AZURE_OPENAI_REALTIME_DEPLOYMENT=<your deployment name>
+```
+
+You can use `OPENAI_API_KEY=` (OpenAI directly) or `GEMINI_API_KEY=` (Gemini Live) instead.
+`run_part2.ps1` loads the file at start-up.
 
 The first start downloads the offline models once (about 3 GB). Camera and microphone need
 `localhost` or HTTPS.
 
 ## Using it
 
-- **Live**: press the orb, then just talk. Turn the camera on or drop in an image. Frames go to Gemini
-  once per second; the red corners and the LIVE tag show when it is streaming.
+- **Live**: press the orb, then just talk. Turn the camera on or drop in an image. A snapshot goes to
+  the model when you start speaking ("snapshot sent" flashes). The red corners and the LIVE tag show
+  that a session is open.
 - **Offline**: hold the orb (or hold **Space**) while you speak, release to ask. Click works too:
   click to start, click again to ask. Follow-ups remember the conversation; **New chat** clears it.
 - Or type, or tap a suggestion.
@@ -90,7 +108,13 @@ whose phrasing differs from Flickr8k's style (Gemini and Qwen write fuller sente
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `GEMINI_API_KEY` | – | Enables Live mode and the Gemini benchmark row |
+| `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_REALTIME_DEPLOYMENT` | – | Live mode on Azure OpenAI Realtime (preferred) |
+| `OPENAI_API_KEY`, `OPENAI_REALTIME_MODEL` | –, `gpt-realtime-2.1` | Live mode on OpenAI directly |
+| `LIVE_PROVIDER` | `auto` | `auto` (Azure, then OpenAI, then Gemini), `azure`, `openai` or `gemini` |
+| `LIVE_VOICE` | `marin` | Realtime voice |
+| `LIVE_IMAGE_DETAIL` | `low` | Detail level for camera snapshots (`low`, `high`, `auto`) |
+| `LIVE_TRANSCRIBE_MODEL` | `whisper-1` | Transcribes your speech for the chat log |
+| `GEMINI_API_KEY` | – | Gemini Live fallback and the Gemini benchmark row |
 | `GEMINI_LIVE_MODEL` | `gemini-4-live` | Live model |
 | `GEMINI_LIVE_VOICE` | `Kore` | Gemini prebuilt voice |
 | `GEMINI_CAPTION_MODEL` | `gemini-3.5-flash-lite` | Model used by the benchmark |
@@ -101,9 +125,12 @@ whose phrasing differs from Flickr8k's style (Gemini and Qwen write fuller sente
 
 ## Notes and limits
 
-- **Privacy**: Live mode sends audio and camera frames to Google. Offline mode sends nothing.
-- **Session length**: Live uses context-window compression, so audio+video sessions are not cut
-  at the default 2 minutes; the server also reconnects with session resumption when Gemini asks.
+- **Privacy**: Live mode sends audio and camera snapshots to your Azure OpenAI resource (or to
+  OpenAI or Google if you chose them). Offline mode sends nothing.
+- **Barge-in**: when you talk over an answer, playback stops and the server truncates the
+  assistant's audio on Azure, so the model only remembers the part you actually heard.
+- **Gemini fallback**: uses context-window compression and session resumption, so long
+  audio+video sessions are not cut off.
 - **4 GB GPU**: the offline stack peaks at about 3.3 GB. Close Part 1's server before running Part 2.
 - **Offline languages**: English (US/UK), Hindi, Spanish, French. The 2B model is much weaker
   outside English; Live mode is the better choice for Indian languages.

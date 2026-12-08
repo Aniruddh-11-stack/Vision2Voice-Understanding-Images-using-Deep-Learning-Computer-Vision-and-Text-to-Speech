@@ -7,6 +7,7 @@ const $ = (id) => document.getElementById(id);
 const LANG_NAMES = { "en-us": "English (US)", "en-gb": "English (UK)", "en-in": "English (India)", hi: "हिन्दी Hindi",
   mr: "मराठी Marathi", ta: "தமிழ் Tamil", te: "తెలుగు Telugu", bn: "বাংলা Bengali", gu: "ગુજરાતી Gujarati",
   kn: "ಕನ್ನಡ Kannada", es: "Español", fr: "Français", de: "Deutsch" };
+const PROVIDER_NAMES = { azure: "Azure OpenAI", openai: "OpenAI", gemini: "Gemini" };
 const AGENT_ICON = '<svg viewBox="0 0 24 24"><path d="M3 12c2.5-4 5.5-6 9-6s6.5 2 9 6c-2.5 4-5.5 6-9 6s-6.5-2-9-6z"/><circle cx="12" cy="12" r="2.5"/></svg>';
 
 const S = { mode: "live", health: null, camStream: null, facing: "environment", still: null,
@@ -82,8 +83,11 @@ function render() {
   if (S.mode === "live") {
     const ok = !!h?.live?.available;
     orb.disabled = !ok && !S.ws;
-    $("hint").textContent = ok ? "Real-time voice and camera. You can interrupt any time." : "Needs GEMINI_API_KEY on the server. Offline mode works without it.";
-    $("modeNote").innerHTML = `<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Live sends your voice and one camera frame per second to Gemini (${h?.live?.model || "Gemini Live"}).`;
+    $("hint").textContent = ok ? "Real-time voice and camera. You can interrupt any time." : "Needs Azure OpenAI (or OpenAI) Realtime keys in part2\\.env. Offline mode works without them.";
+    const lv = h?.live || {};
+    $("modeNote").innerHTML = `<svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>` + (lv.provider === "gemini"
+      ? `Live sends your voice and one camera frame per second to Gemini (${lv.model}).`
+      : `Live sends your voice to ${PROVIDER_NAMES[lv.provider] || "Azure OpenAI"} Realtime${lv.model ? ` (${lv.model})` : ""}, plus a camera snapshot each time you start speaking.`);
   } else {
     const o = h?.offline?.status;
     orb.disabled = (o !== "ready" && o !== "not loaded") || S.busy;
@@ -108,7 +112,8 @@ async function pollHealth() {
   try {
     S.health = await (await fetch("/api/health")).json();
     const h = S.health, o = h.offline.status;
-    setPill("pillLive", h.live.available ? "ok" : "bad", h.live.available ? "Live ready" : "Live: no API key");
+    setPill("pillLive", h.live.available ? "ok" : "bad", h.live.available ? `Live: ${PROVIDER_NAMES[h.live.provider]}` : "Live: no API key");
+    document.querySelector(".seg button[data-mode=live] small").textContent = PROVIDER_NAMES[h.live.provider] || "Azure OpenAI";
     setPill("pillOffline", o === "ready" ? "ok" : o === "error" ? "bad" : o === "loading" ? "warn" : "",
       o === "ready" ? "GPU ready" : o === "loading" ? "GPU loading" : o === "error" ? "GPU error" : "GPU on demand");
   } catch { setPill("pillLive", "bad", "Server offline"); setPill("pillOffline", "bad", "Server offline"); }
@@ -174,10 +179,10 @@ function grabFrame(maxSide = 768) {
 }
 const blobToB64 = (b) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result.split(",")[1]); r.readAsDataURL(b); });
 
-// ---------- microphone (AudioWorklet -> PCM16 16 kHz + level) ----------
+// ---------- microphone (AudioWorklet -> PCM16 at 16 or 24 kHz + level) ----------
 const WORKLET = `
 class Pcm extends AudioWorkletProcessor {
-  constructor() { super(); this.buf = new Int16Array(1600); this.n = 0; this.sq = 0; }   // 100 ms at 16 kHz
+  constructor(o) { super(); this.buf = new Int16Array(o.processorOptions.chunk); this.n = 0; this.sq = 0; }   // 100 ms chunks
   process(inputs) {
     const ch = inputs[0][0];
     if (ch) for (let i = 0; i < ch.length; i++) {
@@ -194,12 +199,12 @@ class Pcm extends AudioWorkletProcessor {
 }
 registerProcessor("pcm16", Pcm);`;
 
-async function openMic(onChunk) {
+async function openMic(onChunk, rate = 16000) {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  const ctx = new AudioContext({ sampleRate: 16000 });
+  const ctx = new AudioContext({ sampleRate: rate });   // the browser resamples the mic
   await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: "text/javascript" })));
-  const node = new AudioWorkletNode(ctx, "pcm16");
+  const node = new AudioWorkletNode(ctx, "pcm16", { processorOptions: { chunk: rate / 10 } });
   node.port.onmessage = (e) => { S.micLevel = Math.max(S.micLevel, e.data.rms * 4); onChunk(e.data.pcm); };
   ctx.createMediaStreamSource(stream).connect(node);
   return { close: () => { stream.getTracks().forEach((t) => t.stop()); ctx.close(); } };
@@ -236,8 +241,11 @@ async function sendFrame() {
   const b = await grabFrame();
   if (!b) return;
   S.ws.send(JSON.stringify({ type: "image", data: await blobToB64(b) }));
-  $("frameTag").hidden = false; $("frameTag").style.opacity = 1;
-  clearTimeout(frameTagTimer); frameTagTimer = setTimeout(() => ($("frameTag").style.opacity = 0), 450);
+  if (S.health?.live?.provider === "gemini") flashFrameTag("frame sent");   // Gemini streams every frame
+}
+function flashFrameTag(text) {
+  $("frameTag").textContent = text; $("frameTag").hidden = false; $("frameTag").style.opacity = 1;
+  clearTimeout(frameTagTimer); frameTagTimer = setTimeout(() => ($("frameTag").style.opacity = 0), 700);
 }
 
 function startLive() {
@@ -252,19 +260,18 @@ function startLive() {
     if (m.type === "ready") {
       S.connecting = false; $("liveBadge").hidden = false; render();
       sys(`Connected to ${m.model}. Start talking.`); sendFrame();
+      openMic((pcm) => { if (ws.readyState === 1) ws.send(pcm); }, m.input_rate || 16000)
+        .then((mic) => { if (S.ws === ws) S.mic = mic; else mic.close(); })
+        .catch((e) => { err(`Microphone unavailable: ${e.message}`); stopLive(); });
+      S.frameTimer = setInterval(() => { if (S.camStream) sendFrame(); }, 1000);
     } else if (m.type === "resumed") sys("Reconnected — the conversation continues.");
     else if (m.type === "transcript") { if (m.role === "user") S.bubble.model = null; else S.bubble.user = null; appendTo(m.role, m.text); }
     else if (m.type === "interrupted") { stopPlayback(); S.bubble.model = null; }
     else if (m.type === "turn_complete") S.bubble = { user: null, model: null };
+    else if (m.type === "frame_used") flashFrameTag("snapshot sent");
     else if (m.type === "error") err(m.message);
   };
   ws.onclose = () => { if (S.ws === ws) stopLive(true); };
-  ws.onopen = async () => {
-    try {
-      S.mic = await openMic((pcm) => { if (ws.readyState === 1) ws.send(pcm); });
-      S.frameTimer = setInterval(() => { if (S.camStream) sendFrame(); }, 1000);
-    } catch (e) { err(`Microphone unavailable: ${e.message}`); stopLive(); }
-  };
 }
 function stopLive(remoteClosed = false) {
   clearInterval(S.frameTimer); S.frameTimer = null;

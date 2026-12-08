@@ -140,7 +140,8 @@ async def live_bridge(ws: WebSocket) -> None:
         first = True
         while not closed.is_set():
             async with client.aio.live.connect(model=LIVE_MODEL, config=_config(lang, state["handle"])) as session:
-                await ws.send_json({"type": "ready" if first else "resumed", "model": LIVE_MODEL})
+                await ws.send_json({"type": "ready" if first else "resumed", "model": f"{LIVE_MODEL} (gemini)",
+                                    "input_rate": 16000, "output_rate": 24000})
                 first = False
                 tasks = [asyncio.create_task(pump_to_gemini(session)),
                          asyncio.create_task(pump_to_browser(session)),

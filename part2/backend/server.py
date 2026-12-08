@@ -1,6 +1,6 @@
 """Vision2Voice Part 2 server: hybrid voice agent.
 
-  Live mode    : browser <-> /ws/live <-> Gemini Live API (real-time voice + camera)
+  Live mode    : browser <-> /ws/live <-> Azure OpenAI / OpenAI Realtime, or Gemini Live (voice + camera)
   Offline mode : POST /api/offline/ask -> Whisper -> Qwen3-VL -> Kokoro, all on the local GPU
 
 Run from part2/backend:  uvicorn server:app --port 8010
@@ -22,6 +22,18 @@ from PIL import Image
 
 import gemini_live
 import offline_agent
+import openai_realtime
+
+
+def live_backend() -> tuple[str | None, str | None]:
+    """(provider, model) for Live mode. LIVE_PROVIDER=auto|azure|openai|gemini; auto prefers Azure OpenAI."""
+    want = os.getenv("LIVE_PROVIDER", "auto").lower()
+    rt = openai_realtime.provider()
+    if want in ("auto", "azure", "openai") and rt and (want == "auto" or want == rt):
+        return rt, openai_realtime.model_name()
+    if want in ("auto", "gemini") and gemini_live.api_key_present():
+        return "gemini", gemini_live.LIVE_MODEL
+    return None, None
 
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend"
 MAX_UPLOAD_MB = 10
@@ -55,8 +67,9 @@ def _device() -> str:
 
 @app.get("/api/health")
 def health():
+    prov, model = live_backend()
     return {
-        "live": {"available": gemini_live.api_key_present(), "model": gemini_live.LIVE_MODEL},
+        "live": {"available": prov is not None, "provider": prov, "model": model},
         "offline": {"status": _state["offline"], "error": _state["offline_error"], "device": _device(),
                     "models": {"stt": offline_agent.STT_MODEL, "vlm": offline_agent.VLM_MODEL,
                                "tts": "hexgrad/Kokoro-82M"}},
@@ -114,7 +127,11 @@ def offline_reset(session_id: str = Form(...)):
 
 @app.websocket("/ws/live")
 async def ws_live(ws: WebSocket):
-    await gemini_live.live_bridge(ws)
+    prov, _ = live_backend()
+    if prov == "gemini":
+        await gemini_live.live_bridge(ws)
+    else:  # azure / openai, or an explanatory error when nothing is configured
+        await openai_realtime.live_bridge(ws)
 
 
 @app.get("/")
