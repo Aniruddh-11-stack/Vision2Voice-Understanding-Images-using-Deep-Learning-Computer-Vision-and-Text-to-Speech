@@ -11,7 +11,36 @@
 
 *A real result from `modelConcat_1_89.h5` on `capstone_data_2/flickr8k/playing_soccer.jpg`. The raw caption "little boy in red shorts kicks soccer ball in grassy field" is spoken as "A little boy in red shorts kicks **a** soccer ball in **a** grassy field."*
 
-## New: Vision2Voice web app
+## Part 2: Vision2Voice Live, a voice agent that sees
+
+![Vision2Voice Live (Part 2)](part2/docs/part2_laptop.png)
+
+*Offline mode on an RTX 3050 laptop GPU (4 GB). Same Flickr8k photo that Part 1 called "a man spraying upon drink in front of rocky mountains"; Part 2 recognises the bike on the snowy road and answers the follow-up "Is it safe to ride there?", in about 5 seconds per turn.*
+
+[`part2/`](part2/) replaces Part 1's one-shot caption with a **conversation**: point the camera (or drop an image), ask a question out loud, interrupt, ask a follow-up. It is a hybrid of two agents:
+
+| Mode | Pipeline | Runs on |
+|---|---|---|
+| **Live** | Mic audio + one camera frame per second stream to the **Gemini Live API** (`gemini-4-live`); Gemini answers by voice in real time and can be interrupted | Google (needs `GEMINI_API_KEY`) |
+| **Offline** | **Whisper small** (speech → text) → **Qwen3-VL-2B-Instruct**, 4-bit (vision-language reasoning with conversation memory) → **Kokoro-82M** (text → speech); NLLB-200 for Hindi, Spanish and French | Your GPU only, nothing leaves the machine |
+
+On 200 Flickr8k **test** images, the offline vision-language model, with no training on Flickr8k, beats Part 1's model that was trained on it:
+
+| System | BLEU-4 | CIDEr |
+|---|---|---|
+| Part 1 · VGG16 + LSTM | 0.076 | 0.256 |
+| Part 2 · Qwen3-VL-2B (local, 4-bit) | **0.166** | **0.640** |
+
+```powershell
+.\.venv\Scripts\python -m pip install -r part2\requirements.txt
+.\part2\run_part2.ps1        # open http://127.0.0.1:8010
+```
+
+See [part2/README.md](part2/README.md) for the architecture, setup, the benchmark and configuration.
+
+<p align="center"><img src="part2/docs/part2_phone.png" alt="Vision2Voice Live on a phone" width="260" /></p>
+
+## Part 1 web app
 
 [`webapp/`](webapp/) is a FastAPI backend and a responsive web interface (laptop and phone) for this project's trained VGG16 + LSTM model. It adds YOLOv8 object close-ups, a grammar-polishing step that turns raw LSTM output into natural sentences, live camera narration, and speech in several accents and Indian languages.
 
@@ -121,7 +150,13 @@ Vision2Voice/
 |   |       +-- image_utils.py  # Preprocessing helpers
 |   +-- app.py                  # Streamlit entry point
 |
-+-- webapp/                     # New: FastAPI backend + responsive web UI
++-- part2/                      # Part 2: hybrid voice agent (Gemini Live + local VLM)
+|   +-- backend/                # server.py, gemini_live.py, offline_agent.py
+|   +-- frontend/               # voice-first web UI
+|   +-- benchmark/              # Part 1 vs Part 2 captioning benchmark + results
+|   +-- docs/                   # Screenshots
+|
++-- webapp/                     # Part 1 web app: FastAPI backend + responsive web UI
 |   +-- backend/
 |   |   +-- app.py              # API: /api/analyze, /api/tts, /api/health
 |   |   +-- captioner.py        # VGG16 + LSTM beam search + YOLOv8 crops

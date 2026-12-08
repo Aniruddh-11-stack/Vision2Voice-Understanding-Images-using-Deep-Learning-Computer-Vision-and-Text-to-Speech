@@ -1,5 +1,9 @@
 # Vision2Voice — Part 2: a voice agent that sees
 
+![Vision2Voice Live, offline mode](docs/part2_laptop.png)
+
+*Offline mode on an RTX 3050 laptop GPU: a Flickr8k test photo, a spoken description and a follow-up question, about 5 seconds per turn.*
+
 Part 1 turned a photo into one spoken caption with a VGG16 + LSTM model trained on Flickr8k.
 Part 2 replaces that pipeline with modern vision-language models and turns it into a **conversation**:
 point the camera, ask a question out loud, interrupt, ask a follow-up.
@@ -23,6 +27,8 @@ It is a **hybrid**:
 
 The browser never sees the API key: it talks only to the local server, which holds the key and
 opens the Gemini session.
+
+<p align="center"><img src="docs/part2_phone.png" alt="Vision2Voice Live on a phone" width="260" /></p>
 
 ## Run it (Windows, from the repository root)
 
